@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Face-swap pipeline evolution — v1 → snype-v1</title>
+<style>
+  :root {
+    --bg: #0f1115; --panel: #171a21; --panel-2: #1d212b; --border: #2a2f3a;
+    --text: #e6e9ef; --muted: #9aa3b2; --accent: #ff8a3d; --accent-2: #4ea1ff;
+    --code-bg: #22262f; --code-text: #ffd9a8; --row: #14171e;
+  }
+  @media (prefers-color-scheme: light) {
+    :root {
+      --bg: #f6f7f9; --panel: #ffffff; --panel-2: #f0f2f5; --border: #e0e3e8;
+      --text: #1b1f27; --muted: #5b6472; --accent: #e2650f; --accent-2: #1f6fd6;
+      --code-bg: #f0ead9; --code-text: #8a4b00; --row: #fbfbfc;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font: 15px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    padding: 32px 20px 64px;
+  }
+  .wrap { max-width: 1200px; margin: 0 auto; }
+  h1 { font-size: 26px; margin: 0 0 6px; letter-spacing: -0.02em; }
+  h1 .arrow { color: var(--accent); }
+  h2 { font-size: 18px; margin: 40px 0 14px; letter-spacing: -0.01em; }
+  .sub { color: var(--muted); margin: 0 0 20px; font-size: 14px; }
+  .lineage {
+    display: inline-block; background: var(--panel); border: 1px solid var(--border);
+    border-radius: 10px; padding: 10px 14px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 13px; color: var(--muted); margin-bottom: 8px;
+  }
+  .lineage b { color: var(--accent); }
+  .scroll { overflow-x: auto; border: 1px solid var(--border); border-radius: 12px; }
+  table { border-collapse: collapse; width: 100%; min-width: 720px; background: var(--panel); }
+  th, td { text-align: left; padding: 12px 14px; vertical-align: top; border-bottom: 1px solid var(--border); }
+  th { background: var(--panel-2); font-size: 12.5px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); position: sticky; top: 0; }
+  tr:last-child td { border-bottom: none; }
+  tbody tr:nth-child(even) { background: var(--row); }
+  td.branch { font-weight: 700; white-space: nowrap; }
+  td.branch.hi { color: var(--accent); }
+  .focus { color: var(--accent-2); font-weight: 600; white-space: nowrap; }
+  code, .kw {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px;
+    background: var(--code-bg); color: var(--code-text); padding: 1.5px 6px; border-radius: 5px;
+    display: inline-block; margin: 2px 3px 2px 0; white-space: nowrap;
+  }
+  strong.t { color: var(--text); }
+  .cross { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 16px 18px; }
+  .rule { background: var(--panel-2); border-left: 3px solid var(--accent); border-radius: 8px; padding: 12px 16px; margin-top: 14px; }
+  ul.frame { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 10px; }
+  ul.frame li { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 10px 14px; }
+  ul.frame b { color: var(--accent); } ul.frame em { color: var(--muted); font-style: italic; }
+  .num { font-variant-numeric: tabular-nums; font-weight: 700; }
+  .num.good { color: #43c07a; } .num.weak { color: #ff8a3d; }
+  footer { color: var(--muted); font-size: 12.5px; margin-top: 36px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <h1>Face-swap pipeline evolution <span class="arrow">v1 → snype-v1</span></h1>
+  <p class="sub">Approach, tech changes, and conversation keywords per branch.</p>
+  <div class="lineage">v1 → FaceFusion → FaceFusionV2 → FastFusionV3 → FrameVision → current → <b>snype-v1 ← HERE</b></div>
+
+  <h2>Approach per branch</h2>
+  <div class="scroll">
+  <table>
+    <thead>
+      <tr>
+        <th>Branch</th><th>Focus</th><th>What changed (tech)</th><th>Swapper / Mask / Enhancer</th><th>Tech keywords</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td class="branch">v1</td>
+        <td><span class="focus">Baseline</span></td>
+        <td>First working per-frame swap + Modal/Cloud Run deploy</td>
+        <td>inswapper_128 · <strong class="t">BiSeNet</strong> parse mask · per-frame CodeFormer</td>
+        <td><span class="kw">inswapper_128</span><span class="kw">BiSeNet face-parsing</span><span class="kw">arcface embedding</span><span class="kw">per-frame restore</span><span class="kw">RetinaFace det</span></td>
+      </tr>
+      <tr>
+        <td class="branch">FaceFusion</td>
+        <td><span class="focus">Occlusion</span></td>
+        <td>Replaced parse mask so hands/burger/mic stay original</td>
+        <td>inswapper_128 · <strong class="t">XSeg</strong> occluder mask · CodeFormer</td>
+        <td><span class="kw">XSeg occluder mask</span><span class="kw">occlusion-aware blend</span><span class="kw">xseg_3.onnx</span><span class="kw">foreground preservation</span></td>
+      </tr>
+      <tr>
+        <td class="branch">FaceFusionV2</td>
+        <td><span class="focus">Throughput</span></td>
+        <td>Batched restore + dropped duplicate detection passes</td>
+        <td>inswapper_128 · XSeg · <strong class="t">batched CodeFormer</strong></td>
+        <td><span class="kw">batched CodeFormer</span><span class="kw">single-pass GPU inference</span><span class="kw">dedup RetinaFace</span><span class="kw">throughput/latency</span></td>
+      </tr>
+      <tr>
+        <td class="branch">FastFusionV3</td>
+        <td><span class="focus">Cost</span></td>
+        <td>GPU tier swap, quality-neutral</td>
+        <td>same · <strong class="t">L4 GPU</strong></td>
+        <td><span class="kw">T4→L4</span><span class="kw">1.5x faster</span><span class="kw">quality-identical</span><span class="kw">cost/swap</span><span class="kw">GPU utilization</span></td>
+      </tr>
+      <tr>
+        <td class="branch">FrameVision</td>
+        <td><span class="focus">Production</span></td>
+        <td>Reusable templates, upload API, tuned thresholds</td>
+        <td>inswapper_128 · XSeg · CodeFormer @ <strong class="t">fidelity 0.9</strong></td>
+        <td><span class="kw">template preprocessing</span><span class="kw">cached per-frame detections</span><span class="kw">multipart upload</span><span class="kw">det_thresh 0.3</span><span class="kw">codeformer_fidelity 0.9</span><span class="kw">match_threshold</span></td>
+      </tr>
+      <tr>
+        <td class="branch hi">snype-v1</td>
+        <td><span class="focus">Realism + identity</span></td>
+        <td>256px native swap, color/temporal polish, multi-shot matching, model-by-measurement</td>
+        <td><strong class="t">hyperswap_1a_256</strong> · XSeg + model-mask + soft-box · <strong class="t">GPEN-512</strong> / CodeFormer</td>
+        <td><span class="kw">hyperswap_1a_256</span><span class="kw">256px native swap</span><span class="kw">pixel-boost (polyphase tiling)</span><span class="kw">LAB Reinhard color-transfer</span><span class="kw">temporal landmark stabilization</span><span class="kw">multi-reference matching (max cos-sim)</span><span class="kw">GPEN-BFR-512</span><span class="kw">normed arcface (no emap)</span></td>
+      </tr>
+    </tbody>
+  </table>
+  </div>
+
+  <h2>Cross-cutting keywords (apply to any branch)</h2>
+  <div class="cross">
+    <span class="kw">arcface_128 / ffhq_512 template align</span>
+    <span class="kw">estimateAffinePartial2D + inverse-warp paste-back</span>
+    <span class="kw">soft-mask feather blend</span>
+    <span class="kw">cosine similarity</span>
+    <span class="kw">L2-normalized embedding</span>
+    <span class="kw">Modal serverless GPU</span>
+    <span class="kw">ffmpeg re-mux (keep original audio)</span>
+  </div>
+
+  <h2>snype-v1's newest lever — identity vs realism</h2>
+  <div class="scroll">
+  <table>
+    <thead>
+      <tr><th>Model</th><th>Strength</th><th>Measured cos-sim to target person</th><th>Use when</th></tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td class="branch"><code>hyperswap_1a_256</code></td>
+        <td>Photoreal detail, weak identity transfer</td>
+        <td><span class="num weak">~0.59</span></td>
+        <td>Anonymous / stock faces — "make it look real"</td>
+      </tr>
+      <tr>
+        <td class="branch"><code>inswapper_128</code> + enhance</td>
+        <td>Strong identity, softer 128px core restored by enhancer</td>
+        <td><span class="num good">~0.91</span></td>
+        <td>Output must resemble a <strong class="t">specific person</strong></td>
+      </tr>
+    </tbody>
+  </table>
+  </div>
+  <div class="rule"><strong class="t">Rule of thumb:</strong> pick the swapper by measured identity cos-sim, not by which looks sharpest.</div>
+
+  <h2>One-liner framing (for pitching)</h2>
+  <ul class="frame">
+    <li><b>v1</b> — <em>"make it swap"</em></li>
+    <li><b>FaceFusion</b> — <em>"respect occlusions"</em></li>
+    <li><b>FaceFusionV2</b> — <em>"make it fast"</em></li>
+    <li><b>FastFusionV3</b> — <em>"make it cheap"</em></li>
+    <li><b>FrameVision</b> — <em>"make it a product"</em></li>
+    <li><b>snype-v1</b> — <em>"make it real and make it him"</em></li>
+  </ul>
+
+  <footer>Generated for the <code>snype-v1</code> branch · face-swap Modal pipeline.</footer>
+
+</div>
+</body>
+</html>

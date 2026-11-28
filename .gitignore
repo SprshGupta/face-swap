@@ -1,0 +1,109 @@
+# ---------------------------------------------------------------------------
+# Secrets / credentials
+# ---------------------------------------------------------------------------
+.env
+.env.*
+!.env.example
+*.pem
+*.p12
+*.key
+*.jks
+*truststore*
+credentials*.json
+service-account*.json
+*-sa-key.json
+gcp-key*.json
+
+# ---------------------------------------------------------------------------
+# Python
+# ---------------------------------------------------------------------------
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+wheels/
+.pytest_cache/
+
+# Virtual environments
+.venv/
+venv/
+
+# Node (none expected, but keep tooling noise out)
+node_modules/
+.next/
+out/
+
+# ---------------------------------------------------------------------------
+# OS / editor
+# ---------------------------------------------------------------------------
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+*.log
+.ipynb_checkpoints/
+
+# ---------------------------------------------------------------------------
+# Model weights + vendored third-party ML assets (download locally, see README)
+# ---------------------------------------------------------------------------
+models/
+insightface_models/
+CodeFormer/
+*.onnx
+*.pth
+*.pt
+*.ckpt
+*.safetensors
+*.bin
+*.h5
+
+# Cloud Run folder may hold local copies/symlinks of the shared assets
+face-swap-cloudrun/models/
+face-swap-cloudrun/insightface_models/
+face-swap-cloudrun/CodeFormer/
+face-swap-cloudrun/restoration.py
+
+# ---------------------------------------------------------------------------
+# Media (code-only repo: template videos, face photos, renders)
+# ---------------------------------------------------------------------------
+*.mp4
+*.mov
+*.avi
+*.mkv
+*.webm
+*.mp3
+*.wav
+*.m4a
+*.jpg
+*.jpeg
+*.png
+*.gif
+*.webp
+# keep the documentation diagram in the ComfyUI node pack
+!face-swap/example_workflow/*.png
+
+# Face libraries, reference images and client template media
+faces/
+refs/
+templates/
+*-templates/
+
+# ---------------------------------------------------------------------------
+# Generated / batch outputs
+# ---------------------------------------------------------------------------
+outputs/
+output/
+batch_out/
+batch_out_*/
+face-swap-modal/modal_out.mp4
+
+# ---------------------------------------------------------------------------
+# Local run configs (contain local media paths); scratch scripts
+# ---------------------------------------------------------------------------
+config.yaml
+config.*.yaml
+job-batch.yaml*
+pod-bench.yaml
+face_swap_parallel.py

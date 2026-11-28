@@ -1,0 +1,254 @@
+{
+  "info": {
+    "name": "Face Swap API (Modal)",
+    "description": "Deployed at Modal workspace `ashuneymar66` on **L4 GPU** (branch: FrameVision). Each endpoint lives at its own subdomain: `https://{workspace}--{label}.modal.run`.\n\n**JSON endpoints** (body fields end in `_url` or `_b64` — supply either)\n- `GET /health` — liveness check\n- `GET /templates` — list preprocessed templates\n- `POST /preprocess` — one-time per campaign video\n- `POST /swap-cached` — per-user swap using a preprocessed template (recommended)\n- `POST /swap` — one-off swap without cache (uploads video every time)\n\n**Direct file-upload endpoints** (multipart/form-data — pick a file in Postman's Body → form-data tab, no base64 encoding needed)\n- `POST /preprocess-upload` — same as `/preprocess`, files instead of `_url`/`_b64`\n- `POST /swap-cached-upload` — same as `/swap-cached`, files instead of `_url`/`_b64`\n- `POST /swap-upload` — same as `/swap`, files instead of `_url`/`_b64`\n\n`/swap*` endpoints return the mp4 as raw `video/mp4` in the response body, with a `X-Timing` header containing timing info.\n\n**Response pattern** (V3): swaps that finish in under ~150 s (Modal's edge timeout) return **HTTP 200 directly** with the mp4 body. If a swap runs longer (e.g. cold container + full-quality on a very long clip), the endpoint returns **303** with a `Location:` header — GET-poll that URL until it returns 200. Both patterns yield the same mp4. This applies identically to the upload endpoints.\n\nSet the `workspace` collection variable if you deploy to a different Modal workspace.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "workspace",
+      "value": "ashuneymar66",
+      "description": "Modal workspace name (appears in every endpoint URL)"
+    },
+    {
+      "key": "template_id",
+      "value": "dinein_m",
+      "description": "Default template used by example requests"
+    },
+    {
+      "key": "source_face_url",
+      "value": "https://cdn.pingz.ai/1.png",
+      "description": "Default source (new identity) face URL used by example requests"
+    }
+  ],
+  "item": [
+    {
+      "name": "Utility",
+      "description": "Cheap, GPU-free endpoints for liveness checks and template discovery.",
+      "item": [
+        {
+          "name": "Health",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "https://{{workspace}}--health.modal.run",
+              "protocol": "https",
+              "host": ["{{workspace}}--health", "modal", "run"]
+            },
+            "description": "Cheap liveness check. Doesn't touch the GPU class.\n\nExpected 200 response:\n```json\n{\"ok\": true, \"service\": \"face-swap\"}\n```"
+          }
+        },
+        {
+          "name": "List templates",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "https://{{workspace}}--templates.modal.run",
+              "protocol": "https",
+              "host": ["{{workspace}}--templates", "modal", "run"]
+            },
+            "description": "Lists every preprocessed template + its cached metadata (fps, dimensions, face-frame count, etc.). Use this to see what's available before calling `/swap-cached`."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Preprocess",
+      "description": "One-time setup per campaign video. Runs face detection on every frame and caches results in a Modal Volume, so every later `/swap-cached` call against this `template_id` skips the ~50s detection step.",
+      "item": [
+        {
+          "name": "URL / base64 inputs",
+          "request": {
+            "method": "POST",
+            "header": [{"key": "Content-Type", "value": "application/json"}],
+            "url": {
+              "raw": "https://{{workspace}}--preprocess.modal.run",
+              "protocol": "https",
+              "host": ["{{workspace}}--preprocess", "modal", "run"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"template_id\":       \"campaign_summer_v1\",\n  \"video_url\":         \"https://your-cdn.example.com/campaign.mp4\",\n  \"target_face_url\":   \"https://your-cdn.example.com/campaign_face_ref.jpg\"\n}",
+              "options": {"raw": {"language": "json"}}
+            },
+            "description": "One-time per campaign video. Runs face detection on every frame and caches results in a Modal Volume. Subsequent `/swap-cached` calls referencing this `template_id` skip the ~50s detection step.\n\n**Body fields**\n- `template_id` (required) — unique id you'll reference in `/swap-cached`\n- `video_url` OR `video_b64` — the source video\n- `target_face_url` OR `target_face_b64` — reference face image of the person IN THE VIDEO to be replaced\n\n**Response** — 200 with template metadata:\n```json\n{\n  \"template_id\": \"campaign_summer_v1\",\n  \"fps\": 25.0,\n  \"duration\": 15.52,\n  \"width\": 1080,\n  \"height\": 1920,\n  \"num_frames\": 388,\n  \"num_face_frames\": 212,\n  \"has_audio\": true,\n  \"preprocess_wall_s\": 87.63,\n  \"endpoint_wall_s\": 94.17\n}\n```\n\n**Timing**: 60–150s per template (cold container + face detection over every frame). Base64-encoded inputs work but are limited to Modal's request size limit; URL inputs are preferred for large videos.",
+            "auth": {"type": "noauth"}
+          }
+        },
+        {
+          "name": "Direct file upload",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "https://{{workspace}}--preprocess-upload.modal.run",
+              "protocol": "https",
+              "host": ["{{workspace}}--preprocess-upload", "modal", "run"]
+            },
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {"key": "template_id", "value": "campaign_summer_v1", "type": "text"},
+                {"key": "video", "type": "file", "src": []},
+                {"key": "target_face", "type": "file", "src": []}
+              ]
+            },
+            "description": "Same as **URL / base64 inputs** but takes real files — no base64 encoding, no hosting the file anywhere first.\n\nIn Postman: Body → form-data → for the `video` and `target_face` rows, click **Select Files** and pick from disk.\n\n**Fields**\n- `template_id` (text, required)\n- `video` (file, required) — the campaign mp4\n- `target_face` (file, required) — reference face of the person IN THE VIDEO to be replaced\n\ncurl equivalent:\n```bash\ncurl -X POST https://{{workspace}}--preprocess-upload.modal.run \\\n  -F \"template_id=campaign_summer_v1\" \\\n  -F \"video=@campaign.mp4\" \\\n  -F \"target_face=@target_ref.jpg\"\n```\n\nSame response shape and timing as the URL/base64 version."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Swap Cached",
+      "description": "Per-user swap against an already-preprocessed template (from the Preprocess folder). This is the recommended production path — cheapest and fastest since face detection is skipped.",
+      "item": [
+        {
+          "name": "Simple (fast mode)",
+          "request": {
+            "method": "POST",
+            "header": [{"key": "Content-Type", "value": "application/json"}],
+            "url": {
+              "raw": "https://{{workspace}}--swap-cached.modal.run",
+              "protocol": "https",
+              "host": ["{{workspace}}--swap-cached", "modal", "run"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"template_id\":     \"{{template_id}}\",\n  \"source_face_url\": \"{{source_face_url}}\",\n  \"enhance\":         false\n}",
+              "options": {"raw": {"language": "json"}}
+            },
+            "description": "Per-user swap against a preprocessed template. Fast mode (`enhance=false`) — softer face but ~4× cheaper than CodeFormer.\n\n**Response** — raw `video/mp4` bytes with headers:\n- `X-Timing` — JSON timing breakdown\n- `X-Output-Size` — bytes\n\n**In Postman**: after sending, click **Save Response → Save to a file** to grab the mp4.\n\n**Expected latency on L4 (V3) for a 15s @ 1080p template**\n- Fast mode (this request), warm: ~30–50 s → returns 200 directly\n- Fast mode, cold: +30–60 s\n- With `enhance=true` (see other request), warm: ~110–120 s → returns 200 directly\n- Cold container: response may exceed 150 s → server returns 303, GET-poll `Location:` until 200"
+          }
+        },
+        {
+          "name": "With segments (cost-optimised)",
+          "request": {
+            "method": "POST",
+            "header": [{"key": "Content-Type", "value": "application/json"}],
+            "url": {
+              "raw": "https://{{workspace}}--swap-cached.modal.run",
+              "protocol": "https",
+              "host": ["{{workspace}}--swap-cached", "modal", "run"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"template_id\":     \"{{template_id}}\",\n  \"source_face_url\": \"{{source_face_url}}\",\n  \"enhance\":         false,\n  \"segments\": [\n    {\"start\": 2.0, \"end\": 5.0},\n    {\"start\": 7.0, \"end\": 12.0}\n  ]\n}",
+              "options": {"raw": {"language": "json"}}
+            },
+            "description": "Restricts inswapper + CodeFormer to only the given time windows (seconds). Frames outside all windows are copied through untouched — saves 40–80% of GPU work compared to swapping the full clip.\n\nBest when the target face is only visible for part of the template (e.g. a 15s ad where the face appears for 8s)."
+          }
+        },
+        {
+          "name": "With CodeFormer (higher quality)",
+          "request": {
+            "method": "POST",
+            "header": [{"key": "Content-Type", "value": "application/json"}],
+            "url": {
+              "raw": "https://{{workspace}}--swap-cached.modal.run",
+              "protocol": "https",
+              "host": ["{{workspace}}--swap-cached", "modal", "run"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"template_id\":         \"{{template_id}}\",\n  \"source_face_url\":     \"{{source_face_url}}\",\n  \"enhance\":             true,\n  \"preserve_occlusions\": true,\n  \"codeformer_fidelity\": 0.9,\n  \"match_threshold\":     0.25,\n  \"segments\": [\n    {\"start\": 2.0, \"end\": 5.0},\n    {\"start\": 7.0, \"end\": 12.0}\n  ]\n}",
+              "options": {"raw": {"language": "json"}}
+            },
+            "description": "Turns on CodeFormer face restoration for a sharper, cleaner face. ~3–4× slower than fast mode on L4.\n\n**All optional knobs**\n- `enhance` (default false) — CodeFormer on/off\n- `preserve_occlusions` (default true) — run XSeg to keep burgers / hands / cups / mics / glasses that cross the face. Essential for eating/drinking footage; add ~5 % time.\n- `codeformer_fidelity` (0..1, default 0.9) — higher = closer to raw swap (preserves swap skin texture / pores / moles), lower = more restoration/invention (smoother but drifts from src identity). Drop below 0.9 only if you see visible artefacts.\n- `match_threshold` (0..1, default 0.25) — cosine similarity floor for identity matching\n- `segments` — array of `{start, end}` in seconds\n\n**Measured on L4 / dinein_m1 (15 s, 189 face-frames)**: 116 s modal-side, $0.026/swap."
+          }
+        },
+        {
+          "name": "Base64 source face",
+          "request": {
+            "method": "POST",
+            "header": [{"key": "Content-Type", "value": "application/json"}],
+            "url": {
+              "raw": "https://{{workspace}}--swap-cached.modal.run",
+              "protocol": "https",
+              "host": ["{{workspace}}--swap-cached", "modal", "run"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"template_id\":     \"{{template_id}}\",\n  \"source_face_b64\": \"<paste base64-encoded image bytes here>\",\n  \"enhance\":         false\n}",
+              "options": {"raw": {"language": "json"}}
+            },
+            "description": "Alternative to `source_face_url` — send the face image inline as base64. Handy for tests or when the face isn't hosted publicly.\n\n**Tip**: get base64 with `base64 -w0 face.png` (Linux) or `base64 face.png | tr -d '\\n'` (macOS)."
+          }
+        },
+        {
+          "name": "Direct file upload",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "https://{{workspace}}--swap-cached-upload.modal.run",
+              "protocol": "https",
+              "host": ["{{workspace}}--swap-cached-upload", "modal", "run"]
+            },
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {"key": "template_id", "value": "{{template_id}}", "type": "text"},
+                {"key": "source_face", "type": "file", "src": []},
+                {"key": "enhance", "value": "true", "type": "text"},
+                {"key": "preserve_occlusions", "value": "true", "type": "text"},
+                {"key": "codeformer_fidelity", "value": "0.9", "type": "text"},
+                {"key": "match_threshold", "value": "0.25", "type": "text"}
+              ]
+            },
+            "description": "Same as **Base64 source face** but picks a real file — no encoding step.\n\nIn Postman: Body → form-data → for the `source_face` row, click **Select Files** and pick from disk.\n\n**Fields** (all text fields optional except `template_id`)\n- `template_id` (text, required) — from an earlier Preprocess call\n- `source_face` (file, required) — user's new-identity face\n- `enhance` (text \"true\"/\"false\", default false)\n- `preserve_occlusions` (text \"true\"/\"false\", default true)\n- `codeformer_fidelity` (text 0..1, default 0.9)\n- `match_threshold` (text 0..1, default 0.25)\n- `segments` (text, optional) — JSON array string e.g. `[{\"start\":2.0,\"end\":5.0}]`\n\ncurl equivalent:\n```bash\ncurl -X POST https://{{workspace}}--swap-cached-upload.modal.run \\\n  -F \"template_id={{template_id}}\" \\\n  -F \"source_face=@user_face.png\" \\\n  -F \"enhance=true\" \\\n  -o out.mp4\n```\n\n**Verified**: identical output to the base64 path (same swapped_frames count, same bytes modulo encoder non-determinism). Same latency and 303-polling behavior as the JSON endpoint."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Swap (uncached)",
+      "description": "One-off swap without pre-caching a template. Slower than Swap Cached because face detection runs per-frame on every request — use for ad-hoc / test videos, not production traffic.",
+      "item": [
+        {
+          "name": "URL / base64 inputs",
+          "request": {
+            "method": "POST",
+            "header": [{"key": "Content-Type", "value": "application/json"}],
+            "url": {
+              "raw": "https://{{workspace}}--swap.modal.run",
+              "protocol": "https",
+              "host": ["{{workspace}}--swap", "modal", "run"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"video_url\":         \"https://your-cdn.example.com/video.mp4\",\n  \"source_face_url\":   \"https://your-cdn.example.com/user_face.png\",\n  \"target_face_url\":   \"https://your-cdn.example.com/target_ref.jpg\",\n  \"enhance\":           false,\n  \"match_threshold\":   0.25\n}",
+              "options": {"raw": {"language": "json"}}
+            },
+            "description": "One-off swap without pre-caching. Slower than `/swap-cached` because face detection runs per-frame on every request. Use for ad-hoc / test videos.\n\nSame optional knobs as `/swap-cached`. Any field also accepts `_b64` variant instead of `_url`. Also supports `segments`."
+          }
+        },
+        {
+          "name": "Direct file upload",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "https://{{workspace}}--swap-upload.modal.run",
+              "protocol": "https",
+              "host": ["{{workspace}}--swap-upload", "modal", "run"]
+            },
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {"key": "video", "type": "file", "src": []},
+                {"key": "source_face", "type": "file", "src": []},
+                {"key": "target_face", "type": "file", "src": []},
+                {"key": "enhance", "value": "false", "type": "text"},
+                {"key": "codeformer_fidelity", "value": "0.9", "type": "text"},
+                {"key": "match_threshold", "value": "0.25", "type": "text"}
+              ]
+            },
+            "description": "Same as **URL / base64 inputs** but takes real files — no base64, no hosting URLs.\n\nIn Postman: Body → form-data → for `video`, `source_face`, `target_face` rows, click **Select Files** and pick from disk.\n\n**Fields**\n- `video` (file, required) — input mp4\n- `source_face` (file, required) — NEW identity face\n- `target_face` (file, required) — face-in-video reference\n- `enhance`, `codeformer_fidelity`, `match_threshold` — same as Swap Cached → Direct file upload\n\ncurl equivalent:\n```bash\ncurl -X POST https://{{workspace}}--swap-upload.modal.run \\\n  -F \"video=@video.mp4\" \\\n  -F \"source_face=@user_face.png\" \\\n  -F \"target_face=@target_ref.jpg\" \\\n  -F \"enhance=true\" \\\n  -o out.mp4\n```\n\nSlower than `/swap-cached-upload` because face detection runs per-frame on every request — use for ad-hoc/test videos only."
+          }
+        }
+      ]
+    }
+  ]
+}

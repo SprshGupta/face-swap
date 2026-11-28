@@ -1,0 +1,23 @@
+[project]
+name = "face-swap-pipeline"
+version = "0.1.0"
+description = "Video face-swap pipeline driven by config.yaml, using insightface inswapper_128."
+requires-python = ">=3.11,<3.13"
+dependencies = [
+    "insightface>=0.7.3",
+    "onnxruntime>=1.17.0",
+    "opencv-python>=4.9.0",
+    "numpy>=1.26,<2.0",
+    "pyyaml>=6.0",
+    "tqdm>=4.66",
+    "requests>=2.31",
+    "imageio-ffmpeg>=0.4.9",
+    # CodeFormer face restoration (vendored basicsr/facelib in ./CodeFormer)
+    "torch>=2.1",
+    "torchvision>=0.16",
+    "addict",
+    "future",
+    "lmdb",
+    "yapf",
+    "lpips",
+]

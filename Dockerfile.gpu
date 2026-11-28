@@ -1,0 +1,55 @@
+# syntax=docker/dockerfile:1.6
+FROM pytorch/pytorch:2.5.1-cuda12.4-cudnn9-runtime
+
+# ffmpeg + a tiny toolchain
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        ffmpeg \
+        ca-certificates \
+        procps \
+        time \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /app
+
+# Deps: install everything, THEN replace onnxruntime with onnxruntime-gpu so
+# it wins the shared `onnxruntime` module directory. Order matters because
+# insightface pulls plain onnxruntime by default.
+RUN pip install --no-cache-dir \
+        numpy==1.26.4 scipy scikit-image pillow \
+        opencv-python \
+        pyyaml tqdm requests imageio-ffmpeg \
+        addict future lmdb yapf lpips \
+        "insightface==1.0.1" \
+    && pip uninstall -y onnxruntime \
+    && pip install --no-cache-dir \
+        "onnxruntime-gpu==1.20.1" \
+        "nvidia-cudnn-cu12==9.5.1.17"
+
+# onnxruntime-gpu 1.20 loads libcudnn_adv.so.9 etc. from cuDNN 9. The base
+# pytorch image ships a partial cuDNN 9 that satisfies PyTorch but not ORT.
+# The pip package nvidia-cudnn-cu12 drops the full set of .so files into
+# .../site-packages/nvidia/cudnn/lib. Prepend it to LD_LIBRARY_PATH so the
+# dynamic loader finds them before the (incomplete) system ones.
+ENV LD_LIBRARY_PATH=/opt/conda/lib/python3.11/site-packages/nvidia/cudnn/lib:${LD_LIBRARY_PATH}
+
+# Models (large layer, cache-friendly)
+COPY models/ ./models/
+COPY CodeFormer/CodeFormer/weights/ ./CodeFormer/CodeFormer/weights/
+COPY CodeFormer/CodeFormer/basicsr/ ./CodeFormer/CodeFormer/basicsr/
+COPY CodeFormer/CodeFormer/facelib/ ./CodeFormer/CodeFormer/facelib/
+COPY insightface_models/ /root/.insightface/models/
+
+# Application code
+COPY face_swap.py head_swap.py restoration.py ./
+
+# Test data — Dinein_M.mp4 + reference face + all 11 Male source faces
+COPY burger_king/Dinein_M.mp4 ./
+COPY burger_king/refs/dinein_m_ref.jpg ./
+COPY ["burger_king/Local face/Male/", "./male_faces/"]
+
+RUN mkdir -p /out
+
+ENV USE_GPU=1
+ENV PYTHONUNBUFFERED=1
+
+CMD ["sleep", "infinity"]
